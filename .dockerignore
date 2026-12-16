@@ -1,0 +1,10 @@
+node_modules
+.git
+.github
+tests
+coverage
+.env
+.env.*
+*.pem
+*.tfstate*
+.terraform
