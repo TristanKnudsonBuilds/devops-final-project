@@ -1,0 +1,75 @@
+name: Release to AWS
+
+on:
+  workflow_run:
+    workflows: ["Build and Test"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aws-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: us-east-1
+
+      - name: Verify AWS authentication
+        run: aws sts get-caller-identity
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Initialize Terraform
+        working-directory: infrastructure
+        run: terraform init
+
+      - name: Validate Terraform
+        working-directory: infrastructure
+        run: terraform validate
+
+      - name: Deploy infrastructure
+        working-directory: infrastructure
+        run: terraform apply -auto-approve -var="image_tag=${{ github.event.workflow_run.head_sha }}"
+
+      - name: Display application URL
+        working-directory: infrastructure
+        run: |
+          URL=$(terraform output -raw application_url)
+          echo "Application URL: $URL"
+          echo "### Application URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "$URL" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify deployed application
+        working-directory: infrastructure
+        run: |
+          URL=$(terraform output -raw application_url)
+          curl --fail --retry 30 --retry-all-errors --retry-delay 10 --connect-timeout 5 --max-time 15 "$URL/health"
+
+      - name: Preserve Terraform state
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-state
+          path: infrastructure/terraform.tfstate
+          retention-days: 1
