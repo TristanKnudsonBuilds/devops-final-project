@@ -14,3 +14,21 @@ describe('Application Integration Tests', () => {
         expect(response.body.status).toBe('Operational');
     });
 });
+
+describe('Additional Application Tests', () => {
+    test('health endpoint returns JSON', async () => {
+        const response = await request(app).get('/health');
+        expect(response.headers['content-type'])
+            .toMatch(/application\/json/);
+    });
+
+    test('unknown endpoint returns 404', async () => {
+        const response = await request(app).get('/unknown');
+        expect(response.statusCode).toBe(404);
+    });
+
+    test('dashboard displays the author name', async () => {
+        const response = await request(app).get('/');
+        expect(response.text).toContain('Tristan Knudson');
+    });
+});
