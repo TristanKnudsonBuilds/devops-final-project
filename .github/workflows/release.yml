@@ -50,7 +50,7 @@ jobs:
 
       - name: Deploy infrastructure
         working-directory: infrastructure
-        run: terraform apply -auto-approve -var="image_tag=${{ github.event.workflow_run.head_sha }}"
+        run: terraform apply -auto-approve -lock-timeout=60s -var="image_tag=${{ github.event.workflow_run.head_sha }}"
 
       - name: Display application URL
         working-directory: infrastructure
@@ -66,10 +66,3 @@ jobs:
           URL=$(terraform output -raw application_url)
           curl --fail --retry 30 --retry-all-errors --retry-delay 10 --connect-timeout 5 --max-time 15 "$URL/health"
 
-      - name: Preserve Terraform state
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: terraform-state
-          path: infrastructure/terraform.tfstate
-          retention-days: 1
